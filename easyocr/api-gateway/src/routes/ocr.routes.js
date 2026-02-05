@@ -13,7 +13,11 @@ router.post('/ocr', validateOcrRequest, async (req, res, next) => {
   try {
     const { image_url, language = config.defaultLanguage } = req.body;
 
-    logger.info(`OCR request for URL: ${image_url} (language: ${language})`);
+    logger.info('OCR request', {
+      requestId: req.id,
+      image_url,
+      language,
+    });
 
     const { buffer, originalSize } = await downloadAndConvert(image_url);
 
@@ -32,10 +36,11 @@ router.post('/ocr', validateOcrRequest, async (req, res, next) => {
       },
     };
 
-    logger.info(
-      `OCR completed. Text length: ${response.text.length} chars, ` +
-        `${response.metadata.lines_count} lines`,
-    );
+    logger.info('OCR completed', {
+      requestId: req.id,
+      textLength: response.text.length,
+      linesCount: response.metadata.lines_count,
+    });
 
     res.json(response);
   } catch (err) {
@@ -55,7 +60,11 @@ router.post('/ocr/batch', validateBatchOcrRequest, async (req, res, next) => {
       });
     }
 
-    logger.info(`Batch OCR request for ${image_urls.length} URLs (language: ${language})`);
+    logger.info('Batch OCR request', {
+      requestId: req.id,
+      count: image_urls.length,
+      language,
+    });
 
     const startTime = Date.now();
 
@@ -128,9 +137,12 @@ router.post('/ocr/batch', validateBatchOcrRequest, async (req, res, next) => {
     const totalTime = Date.now() - startTime;
     const successful = allResults.filter((r) => r.success).length;
 
-    logger.info(
-      `Batch OCR completed: ${successful}/${image_urls.length} successful in ${totalTime}ms`,
-    );
+    logger.info('Batch OCR completed', {
+      requestId: req.id,
+      successful,
+      total: image_urls.length,
+      totalTimeMs: totalTime,
+    });
 
     res.json({
       batch_size: image_urls.length,
