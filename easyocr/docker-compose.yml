@@ -3,7 +3,7 @@ version: '3.8'
 services:
   # EasyOCR Engine (Python FastAPI service)
   ocr-engine:
-    build: ./easyocr-service
+    build: ./ocr-engine
     container_name: easyocr-engine
     restart: unless-stopped
     networks:
@@ -29,7 +29,7 @@ services:
 
   # OCR API Wrapper (handles URLs, HEIC conversion, etc.)
   ocr-api:
-    build: ./ocr-wrapper
+    build: ./api-gateway
     container_name: ocr-api
     ports:
       - "${API_PORT:-3000}:3000"
