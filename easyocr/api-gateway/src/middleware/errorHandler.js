@@ -7,9 +7,13 @@ export function notFoundHandler(req, res) {
   });
 }
 
-// eslint-disable-next-line no-unused-vars
 export function globalErrorHandler(err, req, res, next) {
-  logger.error('Unhandled error:', err.message, err.stack);
+  logger.error('Unhandled error', {
+    requestId: req?.id,
+    error: err.message,
+    stack: err.stack,
+    status: err.status ?? err.statusCode,
+  });
 
   const status = err.status || err.statusCode || 500;
 

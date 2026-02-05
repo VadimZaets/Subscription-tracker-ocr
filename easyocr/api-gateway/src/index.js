@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import compression from 'compression';
 import cors from 'cors';
@@ -16,6 +17,12 @@ app.use(compression());
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
+app.use((req, res, next) => {
+  req.id = req.get('x-request-id') || crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.id);
+  next();
+});
+
 const ocrLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 60, // 60 requests per minute per IP
@@ -27,7 +34,14 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = Date.now() - start;
-    logger.info(`${req.method} ${req.path} - ${res.statusCode} - ${duration}ms`);
+    logger.info('request', {
+      requestId: req.id,
+      method: req.method,
+      path: req.path,
+      url: req.originalUrl || req.url,
+      statusCode: res.statusCode,
+      duration,
+    });
   });
   next();
 });

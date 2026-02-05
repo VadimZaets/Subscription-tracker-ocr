@@ -34,11 +34,12 @@ services:
         max-file: "3"
 
   # OCR API Wrapper (handles URLs, HEIC conversion, etc.)
+  # Host port 3001 by default so local npm run dev can use 3000 without conflict
   ocr-api:
     build: ./api-gateway
     container_name: ocr-api
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "${API_PORT:-3001}:3000"
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       - OCR_ENGINE_URL=${OCR_ENGINE_URL:-http://ocr-engine:8000}
