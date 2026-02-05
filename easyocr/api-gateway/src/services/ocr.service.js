@@ -54,12 +54,14 @@ export async function performOcr(imageBuffer, language) {
 
     if (err.code === 'ECONNABORTED') {
       const timeoutError = new Error('OCR request timeout: image processing took too long');
+      timeoutError.name = 'OcrTimeoutError';
       timeoutError.status = 504;
       throw timeoutError;
     }
 
     if (err.response) {
       const e = new Error('OCR service error');
+      e.name = 'OcrServiceError';
       e.status = err.response.status || 500;
       e.details = err.response.data;
       throw e;
@@ -67,6 +69,7 @@ export async function performOcr(imageBuffer, language) {
 
     if (err.code === 'ENOTFOUND' || err.code === 'ECONNREFUSED') {
       const e = new Error('OCR engine unavailable: cannot reach OCR engine');
+      e.name = 'OcrUnavailable';
       e.status = 503;
       throw e;
     }
@@ -104,12 +107,14 @@ export async function performOcrBatch(imageBuffers, language) {
 
     if (err.code === 'ECONNABORTED') {
       const timeoutError = new Error('Batch OCR request timeout');
+      timeoutError.name = 'OcrTimeoutError';
       timeoutError.status = 504;
       throw timeoutError;
     }
 
     if (err.response) {
       const e = new Error('Batch OCR service error');
+      e.name = 'OcrServiceError';
       e.status = err.response.status || 500;
       e.details = err.response.data;
       throw e;
@@ -117,6 +122,7 @@ export async function performOcrBatch(imageBuffers, language) {
 
     if (err.code === 'ENOTFOUND' || err.code === 'ECONNREFUSED') {
       const e = new Error('OCR engine unavailable');
+      e.name = 'OcrUnavailable';
       e.status = 503;
       throw e;
     }
@@ -148,4 +154,3 @@ export function getSupportedLanguages() {
     note: 'Preloaded languages have faster processing',
   };
 }
-

@@ -144,4 +144,3 @@ async def perform_ocr(image_bytes: bytes, lang: str) -> dict:
             "preprocessing": preprocess_meta,
         },
     }
-

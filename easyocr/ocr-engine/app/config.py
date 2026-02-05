@@ -25,4 +25,3 @@ LANG_MAP = {
 
 # Languages to preload at startup. Each language adds memory usage.
 PRELOADED_LANGUAGES = ["en", "uk", "ru"]
-
