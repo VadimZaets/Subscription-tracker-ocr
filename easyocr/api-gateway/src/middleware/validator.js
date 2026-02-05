@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { buildErrorPayload } from '../utils/errorResponse.js';
 
 const ocrRequestSchema = Joi.object({
   image_url: Joi.string().uri({ scheme: ['http', 'https'] }).required(),
@@ -21,13 +22,16 @@ export function validateOcrRequest(req, res, next) {
   });
 
   if (error) {
-    return res.status(400).json({
-      error: 'Validation error',
-      details: error.details.map((d) => d.message),
-    });
+    const payload = buildErrorPayload(
+      req,
+      400,
+      'ValidationError',
+      'Validation failed',
+      error.details.map((d) => d.message),
+    );
+    return res.status(400).json(payload);
   }
 
-  // eslint-disable-next-line no-param-reassign
   req.body = value;
   return next();
 }
@@ -39,15 +43,16 @@ export function validateBatchOcrRequest(req, res, next) {
   });
 
   if (error) {
-    return res.status(400).json({
-      error: 'Validation error',
-      details: error.details.map((d) => d.message),
-    });
+    const payload = buildErrorPayload(
+      req,
+      400,
+      'ValidationError',
+      'Validation failed',
+      error.details.map((d) => d.message),
+    );
+    return res.status(400).json(payload);
   }
 
-  // eslint-disable-next-line no-param-reassign
   req.body = value;
   return next();
 }
-
-

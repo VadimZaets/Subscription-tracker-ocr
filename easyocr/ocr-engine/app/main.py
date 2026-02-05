@@ -160,4 +160,3 @@ async def ocr_batch_endpoint(
         "failed": failed,
         "results": results,
     })
-
