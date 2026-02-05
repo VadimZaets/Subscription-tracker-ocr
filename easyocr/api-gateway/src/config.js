@@ -7,7 +7,7 @@ const config = {
   downloadTimeout: parseInt(process.env.DOWNLOAD_TIMEOUT, 10) || 30000, // 30 seconds
   ocrTimeout: parseInt(process.env.OCR_TIMEOUT, 10) || 60000, // 60 seconds
   defaultLanguage: process.env.DEFAULT_LANGUAGE || 'en',
-  nodeEnv: process.env.NODE_ENV || 'production',
+  nodeEnv: process.env.NODE_ENV || 'staging',
 };
 
 export default config;

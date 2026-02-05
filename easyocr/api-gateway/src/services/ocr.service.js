@@ -72,7 +72,7 @@ export function getSupportedLanguages() {
       { code: 'ar', name: 'Arabic' },
     ],
     default: 'en',
-    preloaded: ['en', 'uk', 'ru'],
+    preloaded: ['en', 'uk'],
     note: 'Preloaded languages have faster processing',
   };
 }
