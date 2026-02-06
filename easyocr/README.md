@@ -5,8 +5,8 @@ Self-hosted OCR service using **EasyOCR** with Docker Compose for VPS deployment
 ## Requirements
 
 - **OS:** Ubuntu 20.04+ / Debian 11+
-- **CPU:** 2 cores
-- **RAM:** 3GB
+- **CPU:** 4 cores (minimum 2 cores for light testing)
+- **RAM:** 4GB (minimum 3GB)
 - **Storage:** 15GB
 - **Software:** Docker 20.10+ & Docker Compose 2.0+
 
@@ -27,10 +27,10 @@ sudo chmod +x /usr/local/bin/docker-compose
 ```bash
 cd /opt
 git clone <YOUR_REPO_URL> selfhosted-ocr
-cd selfhosted-ocr
+cd selfhosted-ocr/easyocr
 
-# Optional: customize settings
-cp .env.example .env && nano .env
+# Optional: customize environment for this VPS
+nano .env
 
 # Deploy (first run downloads models ~200MB, takes 2-3 min)
 docker-compose up --build -d
@@ -80,18 +80,41 @@ curl -X POST http://YOUR_VPS_IP:3000/ocr \
 
 ---
 
+## Basic runbook
+
+- **Start services**
+
+  ```bash
+  docker compose up -d
+  ```
+
+- **Check health**
+
+  ```bash
+  curl http://<HOST_OR_IP>:3000/health
+  ```
+
+- **View logs**
+
+  ```bash
+  docker compose logs -f
+  ```
+
 ## Maintenance
 
 ```bash
+# From the easyocr directory:
+
 # View logs
 docker-compose logs -f
 
 # Restart
 docker-compose restart
 
-# Update
-git pull && docker-compose up --build -d
+# Update code and recreate containers
+git pull
+docker compose up --build -d
 
 # Status
 docker-compose ps
-``
+```
