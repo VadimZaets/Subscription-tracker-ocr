@@ -6,6 +6,9 @@ package-lock.json
 .env
 .env.local
 .env.*.local
+easyocr/.env
+easyocr/.env.development
+easyocr/.env.production
 
 # Logs
 logs/

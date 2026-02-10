@@ -45,6 +45,8 @@ services:
       - OCR_ENGINE_URL=${OCR_ENGINE_URL:-http://ocr-engine:8000}
       - MAX_FILE_SIZE=${MAX_FILE_SIZE:-10485760}
       - DOWNLOAD_TIMEOUT=${DOWNLOAD_TIMEOUT:-30000}
+      - OCR_TIMEOUT=${OCR_TIMEOUT:-60000}
+      - DEFAULT_LANGUAGE=${DEFAULT_LANGUAGE:-en}
       - PORT=${PORT:-3000}
     depends_on:
       ocr-engine:
