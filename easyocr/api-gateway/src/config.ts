@@ -10,6 +10,15 @@ const config = {
   ocrTimeout: Number.parseInt(process.env.OCR_TIMEOUT ?? "", 10) || 60000, // 60 seconds
   defaultLanguage: process.env.DEFAULT_LANGUAGE || "en",
   nodeEnv: process.env.NODE_ENV || "staging",
+  enableWorker: process.env.ENABLE_WORKER !== "false",
+  redisHost: process.env.REDIS_HOST || "localhost",
+  redisPort: Number.parseInt(process.env.REDIS_PORT ?? "", 10) || 6379,
+  redisPassword: process.env.REDIS_PASSWORD,
+  gcpProjectId: process.env.GCP_PROJECT_ID,
+  gcpKeyFile: process.env.GCP_KEY_FILE || "/secrets/gcs-key.json",
+  gcsBucket: process.env.GCS_BUCKET_NAME || "vizitka-media",
+  webhookUrl: process.env.VIZITKA_WEBHOOK_URL,
+  webhookSecret: process.env.WEBHOOK_SECRET,
 } as const;
 
 export type OcrGatewayConfig = typeof config;
