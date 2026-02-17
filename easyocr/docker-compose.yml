@@ -1,3 +1,7 @@
+secrets:
+  gcp_credentials:
+    file: ./secrets/gcs-credentials.json
+
 services:
   # EasyOCR Engine (Python FastAPI service)
   ocr-engine:
@@ -43,6 +47,8 @@ services:
     container_name: ocr-api
     ports:
       - "${API_PORT:-3001}:3000"
+    secrets:
+      - gcp_credentials
     env_file:
       - .env
     environment:
@@ -59,18 +65,16 @@ services:
       - REDIS_HOST=${REDIS_HOST:-host.docker.internal}
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD}
-      # GCS configuration (using key file + volume)
+      # GCS configuration (using Docker secrets)
       - GCP_PROJECT_ID=${GCP_PROJECT_ID:-vizitka-app-develop}
       - GCS_BUCKET_NAME=${GCS_BUCKET_NAME:-vizitka-media}
-      - GCP_KEY_FILE=/secrets/gcs-key.json
+      - GCP_KEY_FILE=/run/secrets/gcp_credentials
       # Webhook configuration
       - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://host.docker.internal:3000/internal/transcription/webhook}
       - WEBHOOK_SECRET=${WEBHOOK_SECRET}
     depends_on:
       ocr-engine:
         condition: service_started
-    volumes:
-      - ${GCS_KEY_FILE_PATH:-../../vizitka_be/secrets/vizitka-app-develop-595e29d4bee1.json}:/secrets/gcs-key.json:ro
     restart: unless-stopped
     networks:
       - ocr-network

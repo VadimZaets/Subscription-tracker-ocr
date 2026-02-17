@@ -15,7 +15,7 @@ const config = {
   redisPort: Number.parseInt(process.env.REDIS_PORT ?? "", 10) || 6379,
   redisPassword: process.env.REDIS_PASSWORD,
   gcpProjectId: process.env.GCP_PROJECT_ID,
-  gcpKeyFile: process.env.GCP_KEY_FILE || "/secrets/gcs-key.json",
+  gcpKeyFile: process.env.GCP_KEY_FILE || "/run/secrets/gcp_credentials",
   gcsBucket: process.env.GCS_BUCKET_NAME || "vizitka-media",
   webhookUrl: process.env.VIZITKA_WEBHOOK_URL,
   webhookSecret: process.env.WEBHOOK_SECRET,

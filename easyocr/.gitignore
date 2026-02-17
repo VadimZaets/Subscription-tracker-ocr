@@ -38,3 +38,6 @@ tmp/
 temp/
 
 dist/
+
+# secrets
+secrets/*
