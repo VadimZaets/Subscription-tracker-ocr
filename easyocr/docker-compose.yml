@@ -1,3 +1,7 @@
+secrets:
+  gcp_credentials:
+    file: ./secrets/gcs-credentials.json
+
 services:
   # EasyOCR Engine (Python FastAPI service)
   ocr-engine:
@@ -6,6 +10,9 @@ services:
     restart: unless-stopped
     networks:
       - ocr-network
+      - vizitka-network
+    env_file:
+      - .env
     environment:
       - PYTHONUNBUFFERED=1
       - OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}
@@ -40,7 +47,12 @@ services:
     container_name: ocr-api
     ports:
       - "${API_PORT:-3001}:3000"
+    secrets:
+      - gcp_credentials
+    env_file:
+      - .env
     environment:
+      # HTTP API configuration
       - NODE_ENV=${NODE_ENV:-production}
       - OCR_ENGINE_URL=${OCR_ENGINE_URL:-http://ocr-engine:8000}
       - MAX_FILE_SIZE=${MAX_FILE_SIZE:-10485760}
@@ -48,12 +60,25 @@ services:
       - OCR_TIMEOUT=${OCR_TIMEOUT:-60000}
       - DEFAULT_LANGUAGE=${DEFAULT_LANGUAGE:-en}
       - PORT=${PORT:-3000}
+      # Worker configuration
+      - ENABLE_WORKER=${ENABLE_WORKER:-true}
+      - REDIS_HOST=${REDIS_HOST:-host.docker.internal}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      # GCS configuration (using Docker secrets)
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-vizitka-app-develop}
+      - GCS_BUCKET_NAME=${GCS_BUCKET_NAME:-vizitka-media}
+      - GCP_KEY_FILE=/run/secrets/gcp_credentials
+      # Webhook configuration
+      - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://host.docker.internal:3000/internal/transcription/webhook}
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET}
     depends_on:
       ocr-engine:
         condition: service_started
     restart: unless-stopped
     networks:
       - ocr-network
+      - vizitka-network
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
       interval: 30s
@@ -76,3 +101,5 @@ services:
 networks:
   ocr-network:
     driver: bridge
+  vizitka-network:
+    external: true

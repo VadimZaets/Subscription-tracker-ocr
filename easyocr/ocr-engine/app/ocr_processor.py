@@ -4,6 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import easyocr
+import numpy as np
 from fastapi import HTTPException
 from PIL import Image
 
@@ -64,7 +65,9 @@ def _run_ocr_sync(image: Image.Image, ocr_lang: str) -> list:
     :param ocr_lang: EasyOCR language code
     :return: List of OCR detections
     """
-    return reader.readtext(image)
+    # Convert PIL Image to numpy array (EasyOCR expects numpy array, not PIL Image)
+    image_array = np.array(image)
+    return reader.readtext(image_array)
 
 
 async def perform_ocr(image_bytes: bytes, lang: str) -> dict:
@@ -85,7 +88,8 @@ async def perform_ocr(image_bytes: bytes, lang: str) -> dict:
             image = image.convert("RGB")
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("Failed to open image: %s", exc)
-        raise HTTPException(status_code=400, detail=f"Invalid image: {exc}") from exc
+        raise HTTPException(
+            status_code=400, detail=f"Invalid image: {exc}") from exc
 
     # Preprocess image (resize if needed)
     image, preprocess_meta = preprocess_image(image)
@@ -104,7 +108,8 @@ async def perform_ocr(image_bytes: bytes, lang: str) -> dict:
         )
     except Exception as exc:  # pylint: disable=broad-except
         logger.error("EasyOCR processing error: %s", exc)
-        raise HTTPException(status_code=500, detail=f"OCR processing failed: {exc}") from exc
+        raise HTTPException(
+            status_code=500, detail=f"OCR processing failed: {exc}") from exc
 
     # Parse results
     lines = []
