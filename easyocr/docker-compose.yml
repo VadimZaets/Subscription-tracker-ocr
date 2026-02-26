@@ -70,7 +70,7 @@ services:
       - GCS_BUCKET_NAME=${GCS_BUCKET_NAME:-vizitka-media}
       - GCP_KEY_FILE=/run/secrets/gcp_credentials
       # Webhook configuration
-      - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://host.docker.internal:3000/internal/transcription/webhook}
+      - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://host.docker.internal:3000/transcription}
       - WEBHOOK_SECRET=${WEBHOOK_SECRET}
     depends_on:
       ocr-engine:
