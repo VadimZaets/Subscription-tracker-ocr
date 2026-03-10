@@ -19,7 +19,8 @@ export interface WorkerConfig {
   redisPort: number;
   redisPassword?: string | undefined;
   gcpProjectId?: string | undefined;
-  gcpKeyFile: string;
+  gcpKeyFile?: string | undefined;
+  gcpCredentialsJson?: string | undefined;
   gcsBucket: string;
   webhookUrl?: string | undefined;
   webhookSecret?: string | undefined;
@@ -32,11 +33,26 @@ class OcrWorkerService {
 
   constructor(private workerConfig: WorkerConfig) {
     const storageOptions: {
-      keyFilename: string;
+      keyFilename?: string;
+      credentials?: object;
       projectId?: string;
-    } = {
-      keyFilename: workerConfig.gcpKeyFile,
-    };
+    } = {};
+
+    if (workerConfig.gcpCredentialsJson) {
+      try {
+        storageOptions.credentials = JSON.parse(
+          workerConfig.gcpCredentialsJson,
+        ) as object;
+      } catch {
+        throw new Error("Invalid GCP_CREDENTIALS_JSON: must be valid JSON.");
+      }
+    } else if (workerConfig.gcpKeyFile) {
+      storageOptions.keyFilename = workerConfig.gcpKeyFile;
+    } else {
+      throw new Error(
+        "GCP credentials required: set GCP_CREDENTIALS_JSON or GCP_KEY_FILE.",
+      );
+    }
 
     if (workerConfig.gcpProjectId) {
       storageOptions.projectId = workerConfig.gcpProjectId;
@@ -148,7 +164,10 @@ class OcrWorkerService {
         webhookSecret: this.workerConfig.webhookSecret,
       });
 
-      logger.info("OCR webhook sent successfully", { clientRequestId, mediaId });
+      logger.info("OCR webhook sent successfully", {
+        clientRequestId,
+        mediaId,
+      });
     } catch (error) {
       const err = error as Error;
 
@@ -188,4 +207,3 @@ class OcrWorkerService {
 }
 
 export default OcrWorkerService;
-

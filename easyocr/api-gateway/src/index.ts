@@ -80,6 +80,7 @@ if (config.enableWorker) {
     redisPassword: config.redisPassword,
     gcpProjectId: config.gcpProjectId,
     gcpKeyFile: config.gcpKeyFile,
+    gcpCredentialsJson: config.gcpCredentialsJson,
     gcsBucket: config.gcsBucket,
     webhookUrl: config.webhookUrl,
     webhookSecret: config.webhookSecret,
