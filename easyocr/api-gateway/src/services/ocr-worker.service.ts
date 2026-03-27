@@ -1,5 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import { Storage } from "@google-cloud/storage";
+import sharp from "sharp";
 
 import logger from "../utils/logger";
 import { performOcr } from "./ocr.service";
@@ -138,9 +139,22 @@ class OcrWorkerService {
         mediaId,
       });
 
+      const processedBuffer = await sharp(imageBuffer)
+        .rotate()
+        .resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+
+      logger.debug("Preprocessed image with sharp", {
+        originalSize: imageBuffer.length,
+        processedSize: processedBuffer.length,
+        clientRequestId,
+        mediaId,
+      });
+
       const ocrLanguage = language || this.workerConfig.defaultLanguage;
 
-      const ocrResult = await performOcr(imageBuffer, ocrLanguage);
+      const ocrResult = await performOcr(processedBuffer, ocrLanguage);
 
       const text = (ocrResult.text || "").trim();
 
