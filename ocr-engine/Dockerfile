@@ -27,6 +27,8 @@ RUN useradd -m -u 1001 ocruser && \
 
 USER ocruser
 
+RUN python -c "from app.config import PRELOADED_LANGUAGES; import easyocr; easyocr.Reader(PRELOADED_LANGUAGES, gpu=False, verbose=False)"
+
 EXPOSE 8000
 
 # Health check
