@@ -6,9 +6,8 @@ package-lock.json
 .env
 .env.local
 .env.*.local
-easyocr/.env
-easyocr/.env.development
-easyocr/.env.production
+.env.development
+.env.production
 
 # Logs
 logs/
@@ -36,3 +35,9 @@ coverage/
 # Temporary files
 tmp/
 temp/
+
+# Build output
+dist/
+
+# Secrets
+secrets/*
