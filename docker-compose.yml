@@ -1,7 +1,3 @@
-secrets:
-  gcp_credentials:
-    file: ./secrets/gcs-credentials.json
-
 services:
   # EasyOCR Engine (Python FastAPI service)
   ocr-engine:
@@ -47,8 +43,6 @@ services:
     container_name: ocr-api
     ports:
       - "${API_PORT:-3001}:3000"
-    secrets:
-      - gcp_credentials
     env_file:
       - .env
     environment:
@@ -65,10 +59,10 @@ services:
       - REDIS_HOST=${REDIS_HOST:-host.docker.internal}
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD}
-      # GCS configuration (using Docker secrets)
+      # GCS configuration (credentials via GCP_CREDENTIALS_JSON env var)
       - GCP_PROJECT_ID=${GCP_PROJECT_ID:-vizitka-app-develop}
       - GCS_BUCKET_NAME=${GCS_BUCKET_NAME:-vizitka-media}
-      - GCP_KEY_FILE=/run/secrets/gcp_credentials
+      - GCP_CREDENTIALS_JSON=${GCP_CREDENTIALS_JSON}
       # Webhook configuration
       - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://host.docker.internal:3000/transcription}
       - WEBHOOK_SECRET=${WEBHOOK_SECRET}
