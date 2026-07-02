@@ -1,99 +1,52 @@
+version: '3.8'
+
 services:
-  # EasyOCR Engine (Python FastAPI service)
-  ocr-engine:
-    build: ./ocr-engine
-    container_name: easyocr-engine
+  tesseract:
+    build: ./tesseract-engine
+    container_name: tesseract-engine
     restart: unless-stopped
     networks:
       - ocr-network
-      - vizitka-network
-    env_file:
-      - .env
     environment:
-      - PYTHONUNBUFFERED=1
-      - OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}
+      - TESSDATA_PREFIX=/usr/share/tesseract-ocr/4.00/tessdata/
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 120s  # EasyOCR needs time to download models on first run
-    deploy:
-      # Horizontal scaling: increase replicas for more capacity
-      # Note: When using container_name, replicas > 1 requires removing container_name
-      # or using docker compose --scale ocr-engine=N
-      replicas: ${OCR_ENGINE_REPLICAS:-1}
-      resources:
-        limits:
-          cpus: '4.0'
-          memory: 3G
-        reservations:
-          cpus: '1.0'
-          memory: 1G
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+      start_period: 20s
 
   # OCR API Wrapper (handles URLs, HEIC conversion, etc.)
-  # Host port 3001 by default so local npm run dev can use 3000 without conflict
   ocr-api:
-    build: ./api-gateway
+    build: ./ocr-wrapper
     container_name: ocr-api
     ports:
-      - "${API_PORT:-3001}:3000"
-    env_file:
-      - .env
+      - "3000:3000"
     environment:
-      # HTTP API configuration
-      - NODE_ENV=${NODE_ENV:-production}
-      - OCR_ENGINE_URL=${OCR_ENGINE_URL:-http://ocr-engine:8000}
-      - MAX_FILE_SIZE=${MAX_FILE_SIZE:-10485760}
-      - DOWNLOAD_TIMEOUT=${DOWNLOAD_TIMEOUT:-30000}
-      - OCR_TIMEOUT=${OCR_TIMEOUT:-60000}
-      - DEFAULT_LANGUAGE=${DEFAULT_LANGUAGE:-en}
-      - PORT=${PORT:-3000}
-      # Worker configuration
-      - ENABLE_WORKER=${ENABLE_WORKER:-true}
-      - REDIS_HOST=${REDIS_HOST:-vizitka_redis}
-      - REDIS_PORT=${REDIS_PORT:-6379}
-      - REDIS_PASSWORD=${REDIS_PASSWORD}
-      # GCS configuration (credentials via GCP_CREDENTIALS_JSON env var)
-      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-vizitka-app-develop}
-      - GCS_BUCKET_NAME=${GCS_BUCKET_NAME:-vizitka-media}
-      - GCP_CREDENTIALS_JSON=${GCP_CREDENTIALS_JSON}
-      # Webhook configuration
-      - VIZITKA_WEBHOOK_URL=${VIZITKA_WEBHOOK_URL:-http://vizitka_api:3000/transcription}
-      - WEBHOOK_SECRET=${WEBHOOK_SECRET}
+      - NODE_ENV=production
+      - TESSERACT_URL=http://tesseract:5000
+      - MAX_FILE_SIZE=10485760  # 10MB
+      - DOWNLOAD_TIMEOUT=30000   # 30 seconds
+      - PORT=3000
     depends_on:
-      ocr-engine:
+      tesseract:
         condition: service_started
     restart: unless-stopped
     networks:
       - ocr-network
-      - vizitka-network
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 20s
-    deploy:
-      resources:
-        limits:
-          cpus: '1.0'
-          memory: 512M
-        reservations:
-          memory: 128M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+      start_period: 15s
 
 networks:
   ocr-network:
     driver: bridge
-  vizitka-network:
-    external: true

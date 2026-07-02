@@ -1,12 +1,11 @@
 # Dependencies
 node_modules/
+package-lock.json
 
 # Environment variables
 .env
 .env.local
 .env.*.local
-.env.development
-.env.production
 
 # Logs
 logs/
@@ -35,8 +34,7 @@ coverage/
 tmp/
 temp/
 
-# Build output
-dist/
-
-# Secrets
-secrets/*
+# Local-only dev overrides (not committed)
+*.override.yml
+*.local
+*.local.*

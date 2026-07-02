@@ -1,120 +1,198 @@
-# OCR Service - Docker Deployment
+# Self-hosted OCR Service (Tesseract)
 
-Self-hosted OCR service using **EasyOCR** with Docker Compose for VPS deployment.
+A self-hosted OCR solution using Tesseract OCR with Docker Compose deployment.
 
-## Requirements
+## Features
 
-- **OS:** Ubuntu 20.04+ / Debian 11+
-- **CPU:** 4 cores (minimum 2 cores for light testing)
-- **RAM:** 4GB (minimum 3GB)
-- **Storage:** 15GB
-- **Software:** Docker 20.10+ & Docker Compose 2.0+
+- URL-based image input (HTTP/HTTPS)
+- HEIC/HEIF support (iPhone photos)
+- Multi-format: JPG, PNG, WebP, GIF, TIFF
+- Language selection (100+ languages)
+- CPU-optimized (no GPU required)
+- JSON API output
 
----
+## VPS Requirements
+
+**Minimum:**
+- 2 CPU cores
+- 2GB RAM
+- 10GB storage
+- Docker & Docker Compose installed
 
 ## Deployment Steps
 
-### 1. Install Docker
+### 1. Install Docker (if not installed)
 
 ```bash
-curl -fsSL https://get.docker.com | sudo sh
+# Update system
+sudo apt update && sudo apt upgrade -y
+
+# Install Docker
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+
+# Install Docker Compose
 sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
 sudo chmod +x /usr/local/bin/docker-compose
+
+# Verify installation
+docker --version
+docker-compose --version
 ```
 
-### 2. Clone & Deploy
+### 2. Deploy OCR Service
 
 ```bash
+# Create project directory
 cd /opt
-git clone <YOUR_REPO_URL> selfhosted-ocr
+sudo mkdir selfhosted-ocr
 cd selfhosted-ocr
 
-# Optional: customize environment for this VPS
-nano .env
+# Upload project files:
+# - docker-compose.yml
+# - ocr-wrapper/ (entire folder)
 
-# Deploy (first run downloads models ~200MB, takes 2-3 min)
-docker-compose up --build -d
+# Create environment file (optional)
+# cp .env.example .env
+# nano .env
+
+# Start services
+sudo docker-compose up -d
+
+# Check status
+sudo docker-compose ps
 ```
 
-### 4. Verify
+### 3. Verify Deployment
 
 ```bash
-# Wait 1-2 minutes for EasyOCR to initialize on first run
+# Check health
 curl http://localhost:3000/health
+
+# Test OCR
+curl -X POST http://localhost:3000/ocr \
+  -H "Content-Type: application/json" \
+  -d '{"image_url":"https://tesseract.projectnaptha.com/img/eng_bw.png","language":"eng"}'
 ```
 
----
+### 4. Configure Firewall
 
-## API Usage
-
-### Health Check
 ```bash
-curl http://YOUR_VPS_IP:3000/health
+# Allow API port
+sudo ufw allow 3000/tcp
+sudo ufw enable
 ```
 
-### OCR Request
+## API Endpoints
+
+### POST /ocr
 ```bash
 curl -X POST http://YOUR_VPS_IP:3000/ocr \
   -H "Content-Type: application/json" \
-  -d '{"image_url":"https://example.com/business-card.jpg","language":"en"}'
+  -d '{
+    "image_url": "https://example.com/image.jpg",
+    "language": "eng"
+  }'
 ```
 
-### Response Format
-
+**Response:**
 ```json
 {
-  "text": "John Smith\nSenior Developer\njohn@company.com",
-  "language": "en",
-  "lines": [
-    {"text": "John Smith", "confidence": 0.95, "box": [[x1,y1], ...]},
-    {"text": "Senior Developer", "confidence": 0.92, "box": [...]},
-    {"text": "john@company.com", "confidence": 0.98, "box": [...]}
-  ],
+  "text": "Extracted text...",
+  "language": "eng",
   "metadata": {
-    "processing_time": 2.34,
-    "lines_count": 3,
-    "engine": "EasyOCR"
+    "image_size": 524288,
+    "processed_at": "2026-02-04T10:30:00.000Z"
   }
 }
 ```
 
----
+### GET /health
+```bash
+curl http://YOUR_VPS_IP:3000/health
+```
 
-## Basic runbook
+### GET /languages
+```bash
+curl http://YOUR_VPS_IP:3000/languages
+```
 
-- **Start services**
-
-  ```bash
-  docker compose up -d
-  ```
-
-- **Check health**
-
-  ```bash
-  curl http://<HOST_OR_IP>:3000/health
-  ```
-
-- **View logs**
-
-  ```bash
-  docker compose logs -f
-  ```
-
-## Maintenance
+## Maintenance Commands
 
 ```bash
-# From the repo root:
-
 # View logs
-docker-compose logs -f
+sudo docker-compose logs --tail=100
 
-# Restart
-docker-compose restart
+# Restart services
+sudo docker-compose restart
 
-# Update code and recreate containers
-git pull
-docker compose up --build -d
+# Stop services
+sudo docker-compose down
 
-# Status
-docker-compose ps
+# Update and rebuild
+sudo docker-compose down
+sudo docker-compose up --build -d
+
+# Clean unused images
+sudo docker system prune -a
 ```
+
+## Supported Languages
+
+English (eng), Spanish (spa), French (fra), German (deu), Russian (rus), Ukrainian (ukr), Chinese (chi_sim), Japanese (jpn), Korean (kor), Arabic (ara), and 90+ more.
+
+**Usage:**
+```bash
+# English
+curl -X POST http://localhost:3000/ocr -H "Content-Type: application/json" -d '{"image_url":"...","language":"eng"}'
+
+# Ukrainian
+curl -X POST http://localhost:3000/ocr -H "Content-Type: application/json" -d '{"image_url":"...","language":"ukr"}'
+
+# Russian
+curl -X POST http://localhost:3000/ocr -H "Content-Type: application/json" -d '{"image_url":"...","language":"rus"}'
+```
+
+## Troubleshooting
+
+### Services won't start
+```bash
+sudo docker-compose logs
+sudo docker-compose down
+sudo docker-compose up --build -d
+```
+
+### Check if containers are running
+```bash
+sudo docker-compose ps
+# Both "tesseract" and "ocr-api" should show "Up"
+```
+
+### Port already in use
+```bash
+# Edit docker-compose.yml
+# Change "3000:3000" to "3001:3000"
+# Then restart: sudo docker-compose up -d
+```
+
+### OCR returns empty text
+- Verify image URL is publicly accessible
+- Check image quality (not blurry, good contrast)
+- Test with a simple image first
+
+### Check resource usage
+```bash
+sudo docker stats
+```
+
+## Auto-start on Boot
+
+```bash
+# Services will auto-start if VPS reboots
+# This is configured via "restart: unless-stopped" in docker-compose.yml
+# No additional configuration needed
+```
+
+---
+
+**Note:** This Tesseract implementation works best for clean printed documents. For business cards, handwriting, or complex layouts, accuracy may be low (0-50%). Consider PaddleOCR for those use cases.
