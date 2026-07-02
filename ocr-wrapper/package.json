@@ -1,0 +1,33 @@
+{
+  "name": "ocr-wrapper",
+  "version": "1.0.0",
+  "description": "OCR API wrapper with URL support and HEIC conversion",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "keywords": [
+    "ocr",
+    "tesseract",
+    "heic",
+    "image-processing"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "axios": "^1.6.7",
+    "sharp": "^0.33.2",
+    "form-data": "^4.0.0",
+    "helmet": "^7.1.0",
+    "compression": "^1.7.4",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

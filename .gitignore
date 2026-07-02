@@ -6,9 +6,6 @@ package-lock.json
 .env
 .env.local
 .env.*.local
-easyocr/.env
-easyocr/.env.development
-easyocr/.env.production
 
 # Logs
 logs/
@@ -36,3 +33,8 @@ coverage/
 # Temporary files
 tmp/
 temp/
+
+# Local-only dev overrides (not committed)
+*.override.yml
+*.local
+*.local.*

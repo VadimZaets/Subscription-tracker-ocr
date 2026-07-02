@@ -1,19 +1,6 @@
-FROM node:24-alpine AS builder
+FROM node:22-alpine
 
-WORKDIR /app
-
-COPY package*.json ./
-
-RUN npm ci
-
-COPY . .
-
-RUN npm run build
-
-# ---
-
-FROM node:24-alpine
-
+# Install ImageMagick for additional format support
 RUN apk add --no-cache \
     imagemagick \
     libheif \
@@ -27,7 +14,7 @@ COPY package*.json ./
 RUN npm install --only=production && \
     npm cache clean --force
 
-COPY --from=builder /app/dist ./dist
+COPY . .
 
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001 && \
@@ -37,7 +24,8 @@ USER nodejs
 
 EXPOSE 3000
 
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://localhost:3000/health || exit 1
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "index.js"]
