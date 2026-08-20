@@ -1,28 +1,4 @@
 services:
-  # Наш попередній розпізнавач (Tesseract) — закоментовано, /ocr у ocr-wrapper
-  # більше не звертається сюди. Розкоментуй разом з /ocr в ocr-wrapper/index.js,
-  # щоб повернути.
-  # tesseract:
-  #   build: ./tesseract-engine
-  #   container_name: tesseract-engine
-  #   restart: unless-stopped
-  #   networks:
-  #     - ocr-network
-  #   environment:
-  #     - TESSDATA_PREFIX=/usr/share/tesseract-ocr/4.00/tessdata/
-  #   healthcheck:
-  #     test:
-  #       [
-  #         "CMD",
-  #         "python3",
-  #         "-c",
-  #         "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')",
-  #       ]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 20s
-
   # OCR API Wrapper — /subscription/analyze + /merchant/domain, обидва через Groq
   # (безкоштовно, швидко, без локального завантаження моделей).
   ocr-api:
