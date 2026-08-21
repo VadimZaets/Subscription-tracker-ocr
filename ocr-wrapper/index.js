@@ -5,6 +5,10 @@ const helmet = require('helmet');
 const compression = require('compression');
 const cors = require('cors');
 const Groq = require('groq-sdk');
+const cron = require('node-cron');
+const { supabase, normalizeMerchantName } = require('./supabaseClient');
+const { runNewsIngest } = require('./newsIngest');
+const { runFxRatesSync } = require('./fxRates');
 
 const app = express();
 
@@ -153,25 +157,41 @@ const domainPrompt = (name) =>
 2. cancelUrl: the direct, official URL where a user manages/cancels this specific subscription on the company's OWN website (not an app store, not a generic help article) — e.g. https://www.netflix.com/cancelplan. Return null if you don't know this exact URL with confidence, if the subscription can only be managed inside a mobile app with no web page, or if you're not sure it's still correct — never guess or invent a plausible-looking URL.
 Respond with JSON matching the schema only.`;
 
-const lookupDomainWithGroq = async (name) => {
+// qwen3.6-27b іноді ламає навіть strict json_schema-режим і повертає об'єкт
+// без обов'язкового поля (напр. лише {"cancelUrl": "..."} без "domain") —
+// Groq сам відхиляє це як 400 json_validate_failed. Це рідкісна флакі-помилка
+// моделі, не системна — один ретрай зазвичай проходить з тим самим промптом.
+const lookupDomainWithGroq = async (name, attempt = 1) => {
   if (!groq) {
     const err = new Error('Groq is not configured');
     err.statusCode = 503;
     throw err;
   }
 
-  const response = await groq.chat.completions.create({
-    model: GROQ_TEXT_MODEL,
-    messages: [{ role: 'user', content: domainPrompt(name) }],
-    response_format: {
-      type: 'json_schema',
-      json_schema: { name: 'domain', strict: true, schema: DOMAIN_JSON_SCHEMA }
-    },
-    // Той самий фікс, що й у analyzeWithGroq — див. коментар там.
-    reasoning_effort: 'none'
-  });
+  try {
+    const response = await groq.chat.completions.create({
+      model: GROQ_TEXT_MODEL,
+      messages: [{ role: 'user', content: domainPrompt(name) }],
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'domain', strict: true, schema: DOMAIN_JSON_SCHEMA }
+      },
+      // Той самий фікс, що й у analyzeWithGroq — див. коментар там.
+      reasoning_effort: 'none'
+    });
 
-  return JSON.parse(response.choices[0].message.content);
+    return JSON.parse(response.choices[0].message.content);
+  } catch (error) {
+    // Форма помилки в groq-sdk вкладена (error.error.error.code), і не
+    // задокументована офіційно — перевіряємо по тексту повідомлення, це
+    // стабільніше за припущення про точну глибину вкладеності.
+    const isSchemaValidationError = /json_validate_failed/.test(error?.message ?? '');
+    if (attempt < 2 && isSchemaValidationError) {
+      console.warn(`Domain lookup for "${name}": schema validation failed, retrying`);
+      return lookupDomainWithGroq(name, attempt + 1);
+    }
+    throw error;
+  }
 };
 
 app.post('/merchant/domain', async (req, res) => {
@@ -181,9 +201,43 @@ app.post('/merchant/domain', async (req, res) => {
       return res.status(400).json({ error: 'Missing required parameter: name' });
     }
 
-    const parsed = await lookupDomainWithGroq(name);
+    const key = normalizeMerchantName(name);
 
+    if (supabase) {
+      const { data: cached } = await supabase
+        .from('merchants')
+        .select('domain, cancel_url')
+        .eq('name', key)
+        .maybeSingle();
+
+      if (cached) {
+        console.log(`Domain lookup for "${name}": cache hit`);
+        return res.json({ domain: cached.domain, cancelUrl: cached.cancel_url });
+      }
+    }
+
+    const parsed = await lookupDomainWithGroq(name);
     console.log(`Domain lookup for "${name}":`, JSON.stringify(parsed));
+
+    if (supabase) {
+      // Пишемо навіть коли cancelUrl вийшов null — щоб рядок був видимий для
+      // ручного дозаповнення (select * where cancel_url is null) і щоб більше
+      // не питати AI про той самий мерчант.
+      const { error: upsertError } = await supabase
+        .from('merchants')
+        .upsert(
+          {
+            name: key,
+            display_name: name,
+            domain: parsed.domain,
+            cancel_url: parsed.cancelUrl,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'name' }
+        );
+      if (upsertError) console.error('Merchant cache upsert error:', upsertError.message);
+    }
+
     res.json(parsed);
   } catch (error) {
     console.error('Domain lookup error:', error.message);
@@ -299,6 +353,26 @@ app.post('/subscription/analyze', async (req, res) => {
   }
 });
 
+app.post('/news/ingest', async (req, res) => {
+  try {
+    const result = await runNewsIngest({ groq, supabase, groqTextModel: GROQ_TEXT_MODEL });
+    res.json(result);
+  } catch (error) {
+    console.error('News ingest error:', error.message);
+    res.status(500).json({ error: 'News ingest failed', details: error.message });
+  }
+});
+
+app.post('/fx/sync', async (req, res) => {
+  try {
+    const result = await runFxRatesSync({ supabase });
+    res.json(result);
+  } catch (error) {
+    console.error('FX rates sync error:', error.message);
+    res.status(500).json({ error: 'FX rates sync failed', details: error.message });
+  }
+});
+
 app.use((req, res) => {
   res.status(404).json({
     error: 'Not found',
@@ -324,6 +398,36 @@ app.listen(PORT, '0.0.0.0', () => {
       : 'WARNING: GROQ_API_KEY not set — /subscription/analyze will return 503'
   );
 });
+
+// Раз на день за замовчуванням — конфігуровано через NEWS_CRON_SCHEDULE.
+// Сервіс живе в Docker Compose на Mac розробника (не 24/7 VPS), тож крон
+// реально спрацьовує лише поки контейнер запущений — той самий компроміс,
+// що й для решти сервісу.
+const NEWS_CRON_SCHEDULE = process.env.NEWS_CRON_SCHEDULE || '0 9 * * *';
+if (cron.validate(NEWS_CRON_SCHEDULE)) {
+  cron.schedule(NEWS_CRON_SCHEDULE, () => {
+    console.log('News ingest: cron tick');
+    runNewsIngest({ groq, supabase, groqTextModel: GROQ_TEXT_MODEL }).catch((error) =>
+      console.error('News ingest: cron run failed', error.message)
+    );
+  });
+  console.log(`News ingest scheduled: "${NEWS_CRON_SCHEDULE}"`);
+} else {
+  console.error(`Invalid NEWS_CRON_SCHEDULE "${NEWS_CRON_SCHEDULE}" — news ingest not scheduled`);
+}
+
+const FX_CRON_SCHEDULE = process.env.FX_CRON_SCHEDULE || '0 15 * * *';
+if (cron.validate(FX_CRON_SCHEDULE)) {
+  cron.schedule(FX_CRON_SCHEDULE, () => {
+    console.log('FX rates sync: cron tick');
+    runFxRatesSync({ supabase }).catch((error) =>
+      console.error('FX rates sync: cron run failed', error.message)
+    );
+  });
+  console.log(`FX rates sync scheduled: "${FX_CRON_SCHEDULE}"`);
+} else {
+  console.error(`Invalid FX_CRON_SCHEDULE "${FX_CRON_SCHEDULE}" — FX sync not scheduled`);
+}
 
 process.on('SIGTERM', () => {
   console.log('SIGTERM received, shutting down gracefully');
