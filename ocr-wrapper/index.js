@@ -49,27 +49,54 @@ app.get('/health', (req, res) => {
 // сюди — це не читання, а пригадування з пам'яті моделі, і його варто питати
 // тільки після того, як людина підтвердить ім'я мерчанта (може бути неточним
 // після OCR/vision), окремим текстовим запитом на /merchant/domain.
-const SUBSCRIPTION_JSON_SCHEMA = {
+// Масив, а не один об'єкт — фото може бути і одиночним чеком (1 елемент), і
+// скріншотом "Підписки" App/Play Store з кількома рядками одразу.
+const SUBSCRIPTION_ITEM_SCHEMA = {
   type: 'object',
   properties: {
     merchantName: { type: 'string' },
-    amount: { type: 'number' },
-    currency: { type: 'string' },
+    // На батч-екранах (Підписки App Store) ціна чи валюта деяких рядків іноді не
+    // читається (обрізана, закрита іконкою) — null тут чесніше за вигадану цифру.
+    amount: { type: ['number', 'null'] },
+    currency: { type: ['string', 'null'] },
     cycle: { type: 'string', enum: ['weekly', 'monthly', 'yearly', 'once'] },
     chargedAtDate: { type: ['string', 'null'] },
+    // Найближча категорія за родом діяльності мерчанта — client-side каталог
+    // (merchants.catalog.ts) покриває лише ~40 відомих брендів, а категорію
+    // хочемо мати для будь-якого розпізнаного мерчанта, не тільки для них.
+    category: { type: 'string', enum: ['streaming', 'software', 'fitness', 'games', 'cloud', 'other'] },
     confidence: { type: 'string', enum: ['high', 'low'] }
   },
-  required: ['merchantName', 'amount', 'currency', 'cycle', 'chargedAtDate', 'confidence'],
+  required: ['merchantName', 'amount', 'currency', 'cycle', 'chargedAtDate', 'category', 'confidence'],
   additionalProperties: false
 };
 
-const SUBSCRIPTION_PROMPT = `You are looking at a screenshot or photo of a paid subscription — an App Store/Play Store subscriptions screen, a receipt, a bank statement line, or an email confirmation.
+const SUBSCRIPTION_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    subscriptions: { type: 'array', items: SUBSCRIPTION_ITEM_SCHEMA }
+  },
+  required: ['subscriptions'],
+  additionalProperties: false
+};
 
-Extract the subscription's merchant name, price amount, currency, billing cycle, and (if shown) the exact charge/order date, exactly as shown in the image.
+const SUBSCRIPTION_PROMPT = () => {
+  const today = new Date().toISOString().slice(0, 10);
+  return `You are looking at a photo that MIGHT show one or more paid subscriptions — this could be a single receipt/bank statement line/email confirmation (one subscription), or an App Store/Play Store "Subscriptions" screen listing several subscriptions at once. Today's date is ${today} — use it only to infer the year when a visible date shows day+month but no year (e.g. a renewal date screen never shows the year); never use it to guess a date that isn't shown at all.
 
-If no date is visible or it is ambiguous, return null for chargedAtDate — never guess a date.
+First decide whether the image actually shows a subscription/receipt/invoice/order confirmation at all. If it shows something unrelated (a product, a person, a random object, a screenshot of something else, an unreadable/blank image, etc.), return an EMPTY "subscriptions" array — do not invent a subscription from unrelated content.
 
-Respond with JSON matching the provided schema only, no extra commentary.`;
+For EACH subscription visible in the image, extract:
+- merchantName: exactly as shown.
+- amount: the plain numeric price, with no currency symbol. If the price for this specific item is not legible or not shown, return null — never guess or reuse another item's price.
+- currency: ISO 4217 code (e.g. USD, EUR, UAH) inferred from the visible symbol. If not legible, return null.
+- cycle: the billing cycle if stated or clearly implied; "monthly" if not stated but this looks like a recurring subscription.
+- chargedAtDate: the charge/renewal/order date, normalized STRICTLY to YYYY-MM-DD (never a localized string like "19 серпня" or "Aug 19"). If no date is visible or it is ambiguous for this item, return null — never guess a date.
+- category: pick the single best fit for the merchant from this fixed set: "streaming" (video/music/media subscriptions like Netflix, Spotify, YouTube Premium), "software" (SaaS, productivity, AI tools, developer tools), "fitness" (gyms, workout apps, health), "games" (gaming subscriptions/platforms), "cloud" (cloud storage/hosting), "other" (anything that doesn't clearly fit the above, or if you're unsure). Never leave this out — "other" is always a safe fallback.
+- confidence: "high" only if merchantName and amount are both read directly and unambiguously.
+
+Respond with JSON matching the provided schema only (a "subscriptions" array — one entry per subscription found), no extra commentary.`;
+};
 
 const analyzeWithGroq = async (imageBase64) => {
   if (!groq) {
@@ -85,7 +112,7 @@ const analyzeWithGroq = async (imageBase64) => {
       {
         role: 'user',
         content: [
-          { type: 'text', text: SUBSCRIPTION_PROMPT },
+          { type: 'text', text: SUBSCRIPTION_PROMPT() },
           { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } }
         ]
       }
@@ -109,13 +136,22 @@ const analyzeWithGroq = async (imageBase64) => {
 // від vision-виклику, кешується за іменем мерчанта.
 const DOMAIN_JSON_SCHEMA = {
   type: 'object',
-  properties: { domain: { type: ['string', 'null'] } },
-  required: ['domain'],
+  properties: {
+    domain: { type: ['string', 'null'] },
+    // Пряма сторінка керування/скасування підписки в самого мерчанта (не App
+    // Store) — той самий "ніколи не вигадуй" принцип, що й для домену: краще
+    // null, ніж неробочий чи вигаданий лінк.
+    cancelUrl: { type: ['string', 'null'] }
+  },
+  required: ['domain', 'cancelUrl'],
   additionalProperties: false
 };
 
 const domainPrompt = (name) =>
-  `What is the official website domain for the company or app named "${name}"? Reply with just the bare domain (e.g. netflix.com), no protocol or path. If you are not confident which company this is, or it's too obscure/ambiguous, return null — never guess. Respond with JSON matching the schema only.`;
+  `For the company or app named "${name}", provide two things:
+1. domain: the official website domain (e.g. netflix.com), no protocol or path. Return null if you are not confident which company this is, or it's too obscure/ambiguous — never guess.
+2. cancelUrl: the direct, official URL where a user manages/cancels this specific subscription on the company's OWN website (not an app store, not a generic help article) — e.g. https://www.netflix.com/cancelplan. Return null if you don't know this exact URL with confidence, if the subscription can only be managed inside a mobile app with no web page, or if you're not sure it's still correct — never guess or invent a plausible-looking URL.
+Respond with JSON matching the schema only.`;
 
 const lookupDomainWithGroq = async (name) => {
   if (!groq) {
@@ -227,7 +263,7 @@ app.post('/subscription/analyze', async (req, res) => {
     console.log('groq result:', JSON.stringify(parsed));
 
     res.json({
-      ...parsed,
+      subscriptions: parsed.subscriptions,
       metadata: {
         image_size: imageBuffer.length,
         provider: 'groq',
