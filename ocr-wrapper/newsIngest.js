@@ -185,4 +185,37 @@ const runNewsIngest = async ({ groq, supabase, groqTextModel }) => {
   return { processed, relevant };
 };
 
-module.exports = { runNewsIngest };
+// Клієнт (src/lib/news.ts, LOOKBACK_DAYS) і так ніколи не показує новину
+// старішу за 30 днів — рядок, який не влазить у це вікно, вже нікому не
+// потрібен ні для показу, ні для дедупу (той самий article більше не
+// з'явиться в майбутньому пошуку). NEWS_RETENTION_DAYS — той самий поріг,
+// одна цифра, не дві межі, що можуть розійтись.
+const NEWS_RETENTION_DAYS = 30;
+
+/**
+ * Видаляє з merchant_news рядки старіші за NEWS_RETENTION_DAYS. Для новин без
+ * published_at (Google News іноді не дає дату) — вік рахуємо по created_at.
+ */
+const runNewsCleanup = async ({ supabase }) => {
+  if (!supabase) {
+    console.warn('News cleanup skipped: Supabase not configured');
+    return { deleted: 0 };
+  }
+
+  const cutoff = new Date(Date.now() - NEWS_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+  const { error, count } = await supabase
+    .from('merchant_news')
+    .delete({ count: 'exact' })
+    .or(`published_at.lt.${cutoff},and(published_at.is.null,created_at.lt.${cutoff})`);
+
+  if (error) {
+    console.error('News cleanup failed:', error.message);
+    return { deleted: 0 };
+  }
+
+  console.log(`News cleanup done: ${count ?? 0} rows deleted (older than ${NEWS_RETENTION_DAYS}d)`);
+  return { deleted: count ?? 0 };
+};
+
+module.exports = { runNewsIngest, runNewsCleanup };

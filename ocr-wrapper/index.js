@@ -7,7 +7,7 @@ const cors = require('cors');
 const Groq = require('groq-sdk');
 const cron = require('node-cron');
 const { supabase, normalizeMerchantName } = require('./supabaseClient');
-const { runNewsIngest } = require('./newsIngest');
+const { runNewsIngest, runNewsCleanup } = require('./newsIngest');
 const { runFxRatesSync } = require('./fxRates');
 
 const app = express();
@@ -363,6 +363,16 @@ app.post('/news/ingest', async (req, res) => {
   }
 });
 
+app.post('/news/cleanup', async (req, res) => {
+  try {
+    const result = await runNewsCleanup({ supabase });
+    res.json(result);
+  } catch (error) {
+    console.error('News cleanup error:', error.message);
+    res.status(500).json({ error: 'News cleanup failed', details: error.message });
+  }
+});
+
 app.post('/fx/sync', async (req, res) => {
   try {
     const result = await runFxRatesSync({ supabase });
@@ -405,11 +415,14 @@ app.listen(PORT, '0.0.0.0', () => {
 // що й для решти сервісу.
 const NEWS_CRON_SCHEDULE = process.env.NEWS_CRON_SCHEDULE || '0 9 * * *';
 if (cron.validate(NEWS_CRON_SCHEDULE)) {
-  cron.schedule(NEWS_CRON_SCHEDULE, () => {
+  cron.schedule(NEWS_CRON_SCHEDULE, async () => {
     console.log('News ingest: cron tick');
-    runNewsIngest({ groq, supabase, groqTextModel: GROQ_TEXT_MODEL }).catch((error) =>
-      console.error('News ingest: cron run failed', error.message)
-    );
+    try {
+      await runNewsIngest({ groq, supabase, groqTextModel: GROQ_TEXT_MODEL });
+      await runNewsCleanup({ supabase });
+    } catch (error) {
+      console.error('News ingest/cleanup: cron run failed', error.message);
+    }
   });
   console.log(`News ingest scheduled: "${NEWS_CRON_SCHEDULE}"`);
 } else {
